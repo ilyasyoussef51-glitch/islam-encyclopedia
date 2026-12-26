@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Islam Encyclopedia</string>
+    <string name="notification_channel_adhan">Adhan &amp; Prayer Alerts</string>
+    <string name="notification_channel_reminders">Daily Adhkar &amp; Reminders</string>
+    <string name="notification_channel_audio">Quran Recitation</string>
+</resources>

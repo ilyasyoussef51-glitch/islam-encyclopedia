@@ -1,0 +1,10 @@
+[
+  {"code": "first_lesson", "titleArabic": "أول خطوة في العلم", "descriptionArabic": "أكمل أول درس في مسار تعلم الإسلام من الصفر", "points": 25, "unlockedAt": 0},
+  {"code": "quiz_starter", "titleArabic": "بداية التفوق", "descriptionArabic": "أكمل أول اختبار في الموسوعة بنجاح", "points": 30, "unlockedAt": 0},
+  {"code": "quiz_master", "titleArabic": "طالب العلم المتميز", "descriptionArabic": "احصل على نتيجة 80% أو أكثر في اختبار متقدم", "points": 100, "unlockedAt": 0},
+  {"code": "quran_reader", "titleArabic": "صاحب القرآن", "descriptionArabic": "احفظ أول علامة مرجعية أو موضع قراءة في المصحف", "points": 20, "unlockedAt": 0},
+  {"code": "dhikr_habit", "titleArabic": "الذاكر لله", "descriptionArabic": "أتمّ 100 تسبيحة في عداد التسبيح الإلكتروني", "points": 40, "unlockedAt": 0},
+  {"code": "level_1_complete", "titleArabic": "إتقان المستوى الأول", "descriptionArabic": "أكمل جميع دروس المستوى الأول من تعلم الإسلام", "points": 75, "unlockedAt": 0},
+  {"code": "bookmark_collector", "titleArabic": "جامع الفوائد", "descriptionArabic": "أضف 5 مواد إلى مكتبة المفضلة", "points": 35, "unlockedAt": 0},
+  {"code": "offline_ready", "titleArabic": "مكتبة بلا حدود", "descriptionArabic": "حمّل أول كتاب أو سورة للعمل دون إنترنت", "points": 50, "unlockedAt": 0}
+]

@@ -1,0 +1,17 @@
+# Signing secrets & keystores (never commit)
+keystore/
+*.jks
+*.keystore
+
+# Local build outputs & caches
+.gradle/
+build/
+app/build/
+release/
+data/_cache/
+
+# IDE & OS
+local.properties
+.idea/
+*.iml
+.DS_Store

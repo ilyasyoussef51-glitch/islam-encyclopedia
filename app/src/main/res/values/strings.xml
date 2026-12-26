@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">موسوعة الإسلام الشاملة</string>
+    <string name="notification_channel_adhan">تنبيهات الأذان ومواقيت الصلاة</string>
+    <string name="notification_channel_reminders">الأذكار والآية اليومية</string>
+    <string name="notification_channel_audio">تلاوة القرآن الكريم</string>
+</resources>
