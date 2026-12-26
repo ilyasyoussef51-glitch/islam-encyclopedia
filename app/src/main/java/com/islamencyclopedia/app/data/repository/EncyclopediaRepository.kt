@@ -21,6 +21,7 @@ data class GlobalSearchResult(
 
 data class EncyclopediaStats(
     val ayahs: Int = 6236,
+    val warshAyahs: Int = 6214,
     val tafsirs: Int = 0,
     val hadiths: Int = 0,
     val aqeedah: Int = 0,
@@ -45,7 +46,7 @@ class EncyclopediaRepository(
     private val contentDao = db.contentDao()
     private val userDataDao = db.userDataDao()
 
-    // Quran
+    // Quran (Hafs & Warsh)
     fun observeSurahs(): Flow<List<SurahEntity>> = quranDao.getAllSurahs()
     suspend fun getSurah(number: Int): SurahEntity? = quranDao.getSurah(number)
     suspend fun getAyahsBySurah(number: Int): List<AyahEntity> = quranDao.getAyahsBySurah(number)
@@ -53,6 +54,15 @@ class EncyclopediaRepository(
     suspend fun getAyahsByJuz(juz: Int): List<AyahEntity> = quranDao.getAyahsByJuz(juz)
     suspend fun searchAyahs(query: String): List<AyahEntity> =
         quranDao.searchAyahs(ArabicTextNormalizer.normalize(query))
+
+    suspend fun getWarshAyahsBySurah(number: Int): List<WarshAyahEntity> =
+        quranDao.getWarshAyahsBySurah(number)
+    suspend fun getWarshAyahsByPage(page: Int): List<WarshAyahEntity> =
+        quranDao.getWarshAyahsByPage(page)
+    suspend fun getWarshStartPageForSurah(number: Int): Int =
+        quranDao.getWarshStartPageForSurah(number) ?: 1
+    suspend fun searchWarshAyahs(query: String): List<WarshAyahEntity> =
+        quranDao.searchWarshAyahs(ArabicTextNormalizer.normalize(query))
 
     suspend fun getTafsirWithOnDemandFetch(sourceKey: String, surah: Int, ayah: Int): String? {
         quranDao.getTafsir(sourceKey, surah, ayah)?.let { return it.text }
@@ -208,6 +218,7 @@ class EncyclopediaRepository(
     suspend fun getStats(): EncyclopediaStats = withContext(Dispatchers.IO) {
         EncyclopediaStats(
             ayahs = quranDao.countAyahs(),
+            warshAyahs = quranDao.countWarshAyahs(),
             tafsirs = quranDao.countTafsirs(),
             hadiths = hadithDao.countAllHadiths(),
             aqeedah = contentDao.countArticles("aqeedah"),

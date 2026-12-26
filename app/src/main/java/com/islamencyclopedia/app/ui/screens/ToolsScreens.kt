@@ -361,33 +361,54 @@ fun DownloadManagerScreen(app: IslamEncyclopediaApp, prefs: UserPrefs, onBack: (
                 }
             }
 
-            2 -> LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    val rName = IslamicCatalog.RECITERS.firstOrNull { it.id == prefs.selectedReciter }?.nameArabic ?: prefs.selectedReciter
-                    Text("القارئ الحالي: $rName", style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary)
-                }
-                items(surahs, key = { it.number }) { s ->
-                    val key = "audio_${prefs.selectedReciter}_${s.number}"
-                    val st = dlStates[key]
-                    val downloaded = remember(s.number, prefs.selectedReciter, st?.isCompleted) {
-                        app.downloadManager.isSurahAudioDownloaded(prefs.selectedReciter, s.number, s.ayahCount)
+            2 -> {
+                var audioRiwayah by remember { mutableStateOf(prefs.quranRiwayah) }
+                val activeReciterId = if (audioRiwayah == "warsh") prefs.selectedWarshReciter else prefs.selectedReciter
+                val activeReciterList = if (audioRiwayah == "warsh") IslamicCatalog.WARSH_RECITERS else IslamicCatalog.RECITERS
+                val activeReciter = activeReciterList.firstOrNull { it.id == activeReciterId } ?: activeReciterList.first()
+                LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = audioRiwayah == "warsh",
+                                onClick = { audioRiwayah = "warsh" },
+                                label = { Text("قراء ورش عن نافع") }
+                            )
+                            FilterChip(
+                                selected = audioRiwayah == "hafs",
+                                onClick = { audioRiwayah = "hafs" },
+                                label = { Text("قراء حفص عن عاصم") }
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("القارئ الحالي: ${activeReciter.nameArabic} (${activeReciter.styleArabic})", style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary)
                     }
-                    LuxuryCard {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${s.number}. ${s.nameArabic} (${s.ayahCount} آية)", style = MaterialTheme.typography.titleMedium)
-                                if (downloaded) {
-                                    IconButton(onClick = { app.downloadManager.deleteSurahAudio(prefs.selectedReciter, s.number) }) {
-                                        Icon(Icons.Default.DeleteOutline, "حذف", tint = MaterialTheme.colorScheme.error)
-                                    }
-                                } else {
-                                    IconButton(onClick = { app.downloadManager.downloadSurahAudio(prefs.selectedReciter, s) }) {
-                                        Icon(Icons.Default.Download, "تحميل", tint = EmeraldPrimary)
+                    items(surahs, key = { it.number }) { s ->
+                        val key = "audio_${activeReciter.id}_${s.number}"
+                        val st = dlStates[key]
+                        val downloaded = remember(s.number, activeReciter.id, st?.isCompleted) {
+                            app.downloadManager.isSurahAudioDownloaded(activeReciter.id, s.number, s.ayahCount)
+                        }
+                        LuxuryCard {
+                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${s.number}. ${s.nameArabic}", style = MaterialTheme.typography.titleMedium)
+                                    if (downloaded) {
+                                        IconButton(onClick = { app.downloadManager.deleteSurahAudio(activeReciter.id, s.number) }) {
+                                            Icon(Icons.Default.DeleteOutline, "حذف", tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    } else {
+                                        IconButton(onClick = { app.downloadManager.downloadSurahAudio(activeReciter.id, s) }) {
+                                            Icon(Icons.Default.Download, "تحميل", tint = EmeraldPrimary)
+                                        }
                                     }
                                 }
-                            }
-                            if (st?.isDownloading == true) {
-                                LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth(), color = EmeraldPrimary)
+                                if (st?.isDownloading == true) {
+                                    LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth(), color = EmeraldPrimary)
+                                }
+                                st?.errorMessage?.let { err ->
+                                    Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
@@ -446,8 +467,8 @@ fun ContentAdminScreen(app: IslamEncyclopediaApp, prefs: UserPrefs, onBack: () -
                     Column(Modifier.padding(14.dp)) {
                         Text("إحصائيات قاعدة البيانات الحية", style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary)
                         Spacer(Modifier.height(6.dp))
-                        Text("الآيات: ${stats.ayahs} • التفاسير: ${stats.tafsirs} • الأحاديث: ${stats.hadiths}", style = MaterialTheme.typography.bodySmall)
-                        Text("العقيدة: ${stats.aqeedah} • الفقه: ${stats.fiqh} • المذاهب المقارنة: ${stats.fiqhComparisons}", style = MaterialTheme.typography.bodySmall)
+                        Text("آيات حفص: ${stats.ayahs} • آيات ورش: ${stats.warshAyahs} • التفاسير: ${stats.tafsirs}", style = MaterialTheme.typography.bodySmall)
+                        Text("الأحاديث: ${stats.hadiths} • العقيدة: ${stats.aqeedah} • الفقه: ${stats.fiqh} • المذاهب المقارنة: ${stats.fiqhComparisons}", style = MaterialTheme.typography.bodySmall)
                         Text("السيرة: ${stats.seerah} • التاريخ: ${stats.history} • قصص الأنبياء: ${stats.prophets}", style = MaterialTheme.typography.bodySmall)
                         Text("أسماء الله: ${stats.allahNames} • الدروس: ${stats.lessons} • الأذكار: ${stats.adhkar}", style = MaterialTheme.typography.bodySmall)
                         Text("الأسئلة والأجوبة: ${stats.qa} • بنك الاختبارات: ${stats.quiz}", style = MaterialTheme.typography.bodySmall)

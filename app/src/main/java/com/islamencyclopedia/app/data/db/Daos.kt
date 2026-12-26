@@ -23,6 +23,21 @@ interface QuranDao {
     @Query("SELECT * FROM ayahs WHERE juz = :juz ORDER BY id ASC")
     suspend fun getAyahsByJuz(juz: Int): List<AyahEntity>
 
+    @Query("SELECT * FROM warsh_ayahs WHERE surahNumber = :surahNumber ORDER BY ayahNumber ASC")
+    suspend fun getWarshAyahsBySurah(surahNumber: Int): List<WarshAyahEntity>
+
+    @Query("SELECT * FROM warsh_ayahs WHERE page = :page ORDER BY id ASC")
+    suspend fun getWarshAyahsByPage(page: Int): List<WarshAyahEntity>
+
+    @Query("SELECT * FROM warsh_ayahs WHERE textClean LIKE '%' || :query || '%' LIMIT 80")
+    suspend fun searchWarshAyahs(query: String): List<WarshAyahEntity>
+
+    @Query("SELECT page FROM warsh_ayahs WHERE surahNumber = :surahNumber ORDER BY ayahNumber ASC LIMIT 1")
+    suspend fun getWarshStartPageForSurah(surahNumber: Int): Int?
+
+    @Query("SELECT COUNT(*) FROM warsh_ayahs")
+    suspend fun countWarshAyahs(): Int
+
     @Query("SELECT * FROM tafsir_entries WHERE sourceKey = :sourceKey AND surahNumber = :surahNumber AND ayahNumber = :ayahNumber LIMIT 1")
     suspend fun getTafsir(sourceKey: String, surahNumber: Int, ayahNumber: Int): TafsirEntryEntity?
 

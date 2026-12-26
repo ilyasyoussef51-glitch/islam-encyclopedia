@@ -136,7 +136,14 @@ fun IslamEncyclopediaRoot(app: IslamEncyclopediaApp, prefs: UserPrefs) {
             modifier = Modifier.padding(innerPadding)
         ) {
             composable("home_tab") { HomeScreen(app, prefs, ::navigateSmart) }
-            composable("quran_tab") { QuranHomeScreen(app, prefs) { s, a -> navigateSmart("surah/$s/$a") } }
+            composable("quran_tab") {
+                QuranHomeScreen(
+                    app = app,
+                    prefs = prefs,
+                    onOpenSurah = { s, a -> navigateSmart("surah/$s/$a") },
+                    onOpenWarshMushaf = { page -> navigateSmart("warsh_mushaf/$page") }
+                )
+            }
             composable("library_tab") { LibraryHubScreen(::navigateSmart) }
             composable("worship_tab") { WorshipHubScreen(::navigateSmart) }
             composable("more_tab") { MoreHubScreen(prefs, ::navigateSmart) }
@@ -153,6 +160,21 @@ fun IslamEncyclopediaRoot(app: IslamEncyclopediaApp, prefs: UserPrefs) {
                     prefs = prefs,
                     surahNumber = entry.arguments?.getInt("surahNumber") ?: 1,
                     initialAyah = entry.arguments?.getInt("ayahNumber") ?: 1,
+                    onBack = { navController.popBackStack() },
+                    onOpenWarshMushaf = { page -> navigateSmart("warsh_mushaf/$page") }
+                )
+            }
+
+            composable(
+                "warsh_mushaf/{page}",
+                arguments = listOf(
+                    navArgument("page") { type = NavType.IntType }
+                )
+            ) { entry ->
+                WarshMushafPageScreen(
+                    app = app,
+                    prefs = prefs,
+                    initialPage = entry.arguments?.getInt("page") ?: 1,
                     onBack = { navController.popBackStack() }
                 )
             }

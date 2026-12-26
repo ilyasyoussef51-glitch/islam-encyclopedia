@@ -15,7 +15,10 @@ data class UserPrefs(
     val language: String = "ar", // ar, fr, en
     val lastReadSurah: Int = 1,
     val lastReadAyah: Int = 1,
+    val quranRiwayah: String = "warsh", // warsh, hafs
     val selectedReciter: String = "ar.alafasy",
+    val selectedWarshReciter: String = "warsh.kazabri",
+    val lastWarshPage: Int = 1,
     val selectedTafsir: String = "ar-tafsir-muyassar",
     val calculationMethod: String = "MOROCCO_HABOUS",
     val asrJuristic: String = "STANDARD",
@@ -47,7 +50,10 @@ class UserPreferencesRepository(private val context: Context) {
         val LANGUAGE = stringPreferencesKey("language")
         val LAST_READ_SURAH = intPreferencesKey("last_read_surah")
         val LAST_READ_AYAH = intPreferencesKey("last_read_ayah")
+        val QURAN_RIWAYAH = stringPreferencesKey("quran_riwayah")
         val SELECTED_RECITER = stringPreferencesKey("selected_reciter")
+        val SELECTED_WARSH_RECITER = stringPreferencesKey("selected_warsh_reciter")
+        val LAST_WARSH_PAGE = intPreferencesKey("last_warsh_page")
         val SELECTED_TAFSIR = stringPreferencesKey("selected_tafsir")
         val CALC_METHOD = stringPreferencesKey("calc_method")
         val ASR_JURISTIC = stringPreferencesKey("asr_juristic")
@@ -78,7 +84,10 @@ class UserPreferencesRepository(private val context: Context) {
             language = p[Keys.LANGUAGE] ?: "ar",
             lastReadSurah = p[Keys.LAST_READ_SURAH] ?: 1,
             lastReadAyah = p[Keys.LAST_READ_AYAH] ?: 1,
+            quranRiwayah = p[Keys.QURAN_RIWAYAH] ?: "warsh",
             selectedReciter = p[Keys.SELECTED_RECITER] ?: "ar.alafasy",
+            selectedWarshReciter = p[Keys.SELECTED_WARSH_RECITER] ?: "warsh.kazabri",
+            lastWarshPage = p[Keys.LAST_WARSH_PAGE] ?: 1,
             selectedTafsir = p[Keys.SELECTED_TAFSIR] ?: "ar-tafsir-muyassar",
             calculationMethod = p[Keys.CALC_METHOD] ?: "MOROCCO_HABOUS",
             asrJuristic = p[Keys.ASR_JURISTIC] ?: "STANDARD",
@@ -110,7 +119,10 @@ class UserPreferencesRepository(private val context: Context) {
         it[Keys.LAST_READ_SURAH] = surah
         it[Keys.LAST_READ_AYAH] = ayah
     }
+    suspend fun setQuranRiwayah(riwayah: String) = context.dataStore.edit { it[Keys.QURAN_RIWAYAH] = riwayah }
     suspend fun setReciter(reciter: String) = context.dataStore.edit { it[Keys.SELECTED_RECITER] = reciter }
+    suspend fun setWarshReciter(reciter: String) = context.dataStore.edit { it[Keys.SELECTED_WARSH_RECITER] = reciter }
+    suspend fun setLastWarshPage(page: Int) = context.dataStore.edit { it[Keys.LAST_WARSH_PAGE] = page.coerceIn(1, 604) }
     suspend fun setSelectedTafsir(key: String) = context.dataStore.edit { it[Keys.SELECTED_TAFSIR] = key }
     suspend fun setCalculationMethod(id: String) = context.dataStore.edit { it[Keys.CALC_METHOD] = id }
     suspend fun setAsrJuristic(id: String) = context.dataStore.edit { it[Keys.ASR_JURISTIC] = id }

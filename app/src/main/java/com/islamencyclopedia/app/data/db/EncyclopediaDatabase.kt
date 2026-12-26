@@ -9,6 +9,7 @@ import androidx.room.RoomDatabase
     entities = [
         SurahEntity::class,
         AyahEntity::class,
+        WarshAyahEntity::class,
         TafsirEntryEntity::class,
         AsbabNuzulEntity::class,
         HadithCollectionEntity::class,
@@ -28,7 +29,7 @@ import androidx.room.RoomDatabase
         AchievementEntity::class,
         DownloadRecordEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class EncyclopediaDatabase : RoomDatabase() {
@@ -49,7 +50,7 @@ abstract class EncyclopediaDatabase : RoomDatabase() {
                     "islam_encyclopedia.db"
                 )
                     .createFromAsset("databases/islam_encyclopedia.db")
-                    .fallbackToDestructiveMigrationOnDowngrade()
+                    .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }
             }

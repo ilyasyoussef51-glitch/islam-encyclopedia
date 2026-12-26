@@ -9,6 +9,7 @@ import androidx.media3.session.SessionToken
 import com.islamencyclopedia.app.data.db.AyahEntity
 import com.islamencyclopedia.app.data.db.SurahEntity
 import com.islamencyclopedia.app.data.download.ContentDownloadManager
+import com.islamencyclopedia.app.data.download.ReciterInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,7 @@ data class AudioPlaybackState(
     val surahName: String = "",
     val currentAyahNumber: Int = 1,
     val reciterId: String = "ar.alafasy",
+    val isFullSurahStream: Boolean = false,
     val repeatAyahCount: Int = 1, // 1, 3, 5, 7, or -1 for infinite
     val repeatSurah: Boolean = false,
     val errorMessage: String? = null
@@ -35,6 +37,7 @@ class QuranAudioPlayerManager(
     private var currentQueue: List<AyahEntity> = emptyList()
     private var singleAyahOnly: Boolean = false
     private var currentRepeatDone: Int = 0
+    private var currentFullSurahUri: Uri? = null
 
     private val _state = MutableStateFlow(AudioPlaybackState())
     val state: StateFlow<AudioPlaybackState> = _state.asStateFlow()
@@ -76,13 +79,51 @@ class QuranAudioPlayerManager(
         }
     }
 
+    fun playFullSurahAudio(surah: SurahEntity, reciter: ReciterInfo) {
+        val baseUrl = reciter.surahBaseUrl ?: return
+        val ctrl = controller
+        if (ctrl == null) {
+            connectController()
+            _state.value = _state.value.copy(errorMessage = "جارٍ تهيئة مشغل الصوت، أعد المحاولة لحظة...")
+            return
+        }
+        currentQueue = emptyList()
+        singleAyahOnly = false
+        val localFile = downloadManager.getLocalSurahAudioFile(reciter.id, surah.number)
+        val uri = if (localFile.exists() && localFile.length() > 10_000) {
+            Uri.fromFile(localFile)
+        } else {
+            Uri.parse("${baseUrl}${"%03d".format(surah.number)}.mp3")
+        }
+        currentFullSurahUri = uri
+        _state.value = _state.value.copy(
+            isActive = true,
+            isFullSurahStream = true,
+            surahNumber = surah.number,
+            surahName = "${surah.nameArabic} (ورش — ${reciter.nameArabic})",
+            currentAyahNumber = 1,
+            reciterId = reciter.id,
+            errorMessage = null
+        )
+        val metadata = MediaMetadata.Builder()
+            .setTitle("${surah.nameArabic} — ${reciter.nameArabic}")
+            .setArtist("رواية ورش عن نافع")
+            .build()
+        val item = MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+        ctrl.setMediaItem(item)
+        ctrl.prepare()
+        ctrl.play()
+    }
+
     fun playSurah(surah: SurahEntity, ayahs: List<AyahEntity>, startAyahNumber: Int, reciterId: String) {
         currentQueue = ayahs
+        currentFullSurahUri = null
         singleAyahOnly = false
         currentRepeatDone = 0
         val target = ayahs.firstOrNull { it.ayahNumber == startAyahNumber } ?: ayahs.firstOrNull() ?: return
         _state.value = _state.value.copy(
             isActive = true,
+            isFullSurahStream = false,
             surahNumber = surah.number,
             surahName = surah.nameArabic,
             currentAyahNumber = target.ayahNumber,
@@ -94,10 +135,12 @@ class QuranAudioPlayerManager(
 
     fun playSingleAyah(surah: SurahEntity, ayah: AyahEntity, reciterId: String) {
         currentQueue = listOf(ayah)
+        currentFullSurahUri = null
         singleAyahOnly = true
         currentRepeatDone = 0
         _state.value = _state.value.copy(
             isActive = true,
+            isFullSurahStream = false,
             surahNumber = surah.number,
             surahName = surah.nameArabic,
             currentAyahNumber = ayah.ayahNumber,
@@ -135,6 +178,15 @@ class QuranAudioPlayerManager(
 
     private fun handleTrackCompleted() {
         val st = _state.value
+        if (st.isFullSurahStream) {
+            if (st.repeatSurah && currentFullSurahUri != null) {
+                controller?.seekTo(0)
+                controller?.play()
+            } else {
+                _state.value = st.copy(isPlaying = false)
+            }
+            return
+        }
         currentRepeatDone++
         val shouldRepeatAyah = st.repeatAyahCount == -1 || currentRepeatDone < st.repeatAyahCount
         val currentIdx = currentQueue.indexOfFirst { it.ayahNumber == st.currentAyahNumber }

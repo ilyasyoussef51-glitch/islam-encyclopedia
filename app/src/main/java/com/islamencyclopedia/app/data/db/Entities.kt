@@ -32,6 +32,23 @@ data class AyahEntity(
 )
 
 @Entity(
+    tableName = "warsh_ayahs",
+    indices = [
+        Index(value = ["surahNumber", "ayahNumber"]),
+        Index(value = ["page"])
+    ]
+)
+data class WarshAyahEntity(
+    @PrimaryKey val id: Int,
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val textWarsh: String,
+    val textClean: String,
+    val juz: Int,
+    val page: Int
+)
+
+@Entity(
     tableName = "tafsir_entries",
     indices = [Index(value = ["sourceKey", "surahNumber", "ayahNumber"])]
 )

@@ -320,6 +320,45 @@ fun HomeScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = EmeraldPrimary)
                 }
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            LuxuryCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                borderColor = EmeraldPrimary.copy(alpha = 0.65f),
+                onClick = { onNavigate("warsh_mushaf/${prefs.lastWarshPage}") }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(GoldContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AutoStories, contentDescription = null, tint = GoldAccent)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text("مصحف برواية ورش عن نافع", style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "604 صفحة • خط مجمع الملك فهد • صفحة ${prefs.lastWarshPage}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = GoldAccent)
+                }
+            }
         }
 
         // 12 Sections Quick Grid

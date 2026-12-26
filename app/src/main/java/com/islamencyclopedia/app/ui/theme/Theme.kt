@@ -49,6 +49,10 @@ val AmiriFontFamily = FontFamily(
     Font(R.font.amiri_bold, FontWeight.Bold)
 )
 
+val WarshFontFamily = FontFamily(
+    Font(R.font.kfgqpc_warsh, FontWeight.Normal)
+)
+
 val TajawalFontFamily = FontFamily(
     Font(R.font.tajawal_regular, FontWeight.Normal),
     Font(R.font.tajawal_medium, FontWeight.Medium),

@@ -5,7 +5,7 @@ import json
 import sqlite3
 import sys
 
-SCHEMA_JSON = "/home/antigravity/islam-encyclopedia/app/schemas/com.islamencyclopedia.app.data.db.EncyclopediaDatabase/1.json"
+SCHEMA_JSON = "/home/antigravity/islam-encyclopedia/app/schemas/com.islamencyclopedia.app.data.db.EncyclopediaDatabase/2.json"
 DB_PATH = "/home/antigravity/islam-encyclopedia/app/src/main/assets/databases/islam_encyclopedia.db"
 
 def main():

@@ -136,6 +136,18 @@ def create_schema(conn: sqlite3.Connection):
     );
     CREATE INDEX IF NOT EXISTS index_ayahs_surahNumber_ayahNumber ON ayahs (surahNumber, ayahNumber);
 
+    CREATE TABLE IF NOT EXISTS warsh_ayahs (
+        id INTEGER NOT NULL PRIMARY KEY,
+        surahNumber INTEGER NOT NULL,
+        ayahNumber INTEGER NOT NULL,
+        textWarsh TEXT NOT NULL,
+        textClean TEXT NOT NULL,
+        juz INTEGER NOT NULL,
+        page INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS index_warsh_ayahs_surahNumber_ayahNumber ON warsh_ayahs (surahNumber, ayahNumber);
+    CREATE INDEX IF NOT EXISTS index_warsh_ayahs_page ON warsh_ayahs (page);
+
     CREATE TABLE IF NOT EXISTS tafsir_entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
         sourceKey TEXT NOT NULL,
@@ -402,6 +414,34 @@ def populate_quran_and_muyassar(conn: sqlite3.Connection):
     conn.commit()
     print(f"   Inserted {len(surah_rows)} surahs, {len(ayah_rows)} ayahs, {len(tafsir_rows)} Al-Muyassar tafsir entries.")
 
+def populate_warsh_quran(conn: sqlite3.Connection):
+    print("-> Fetching KFGQPC Warsh v10 Quran (114 surahs, 6,214 ayahs, 604 pages)...")
+    url = "https://raw.githubusercontent.com/thetruetruth/quran-data-kfgqpc/main/warsh/data/warshData_v10.json"
+    data = fetch_json(url, "quran_warsh_v10.json", 60)
+    assert len(data) == 6214, f"Expected 6214 Warsh ayahs, got {len(data)}"
+    unique_surahs = {int(r["sura_no"]) for r in data}
+    assert len(unique_surahs) == 114, f"Expected 114 Warsh surahs, got {len(unique_surahs)}"
+
+    rows = []
+    for r in data:
+        raw_page = str(r.get("page", "1")).strip()
+        page_num = int(raw_page.split("-")[0])
+        aya_text = str(r["aya_text"]).strip()
+        text_no_num = re.sub(r"[\u00a0\s]*[\u0660-\u0669]+$", "", aya_text).strip()
+        rows.append((
+            int(r["id"]),
+            int(r["sura_no"]),
+            int(r["aya_no"]),
+            aya_text,
+            normalize_arabic(text_no_num),
+            int(r["jozz"]),
+            page_num,
+        ))
+    cur = conn.cursor()
+    cur.executemany("INSERT OR REPLACE INTO warsh_ayahs VALUES (?,?,?,?,?,?,?)", rows)
+    conn.commit()
+    print(f"   Inserted {len(rows)} Warsh ayahs across {len(unique_surahs)} surahs.")
+
 def fetch_tafsir_surah(slug: str, surah: int):
     url = f"https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/{slug}/{surah}.json"
     data = fetch_json(url, f"tafsir_{slug}_{surah}.json", 25)
@@ -646,7 +686,7 @@ def populate_curated_tables(conn: sqlite3.Connection):
 def print_summary(conn: sqlite3.Connection):
     cur = conn.cursor()
     tables = [
-        "surahs", "ayahs", "tafsir_entries", "asbab_nuzul",
+        "surahs", "ayahs", "warsh_ayahs", "tafsir_entries", "asbab_nuzul",
         "hadith_collections", "hadiths", "articles", "allah_names",
         "learning_lessons", "fiqh_comparisons", "prophet_stories",
         "adhkar", "qa_items", "quiz_questions", "achievements"
@@ -674,6 +714,7 @@ def main():
     conn = sqlite3.connect(OUT_DB)
     create_schema(conn)
     populate_quran_and_muyassar(conn)
+    populate_warsh_quran(conn)
     populate_additional_tafsirs(conn)
     populate_hadiths(conn)
     populate_curated_tables(conn)

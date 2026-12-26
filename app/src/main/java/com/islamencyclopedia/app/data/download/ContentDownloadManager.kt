@@ -25,7 +25,9 @@ data class DownloadState(
 data class ReciterInfo(
     val id: String,
     val nameArabic: String,
-    val styleArabic: String
+    val styleArabic: String,
+    val riwayah: String = "hafs",
+    val surahBaseUrl: String? = null
 )
 
 data class TafsirSourceInfo(
@@ -37,13 +39,24 @@ data class TafsirSourceInfo(
 
 object IslamicCatalog {
     val RECITERS = listOf(
-        ReciterInfo("ar.alafasy", "مشاري راشد العفاسي", "مرتل"),
-        ReciterInfo("ar.abdulbasitmurattal", "عبد الباسط عبد الصمد", "مرتل"),
-        ReciterInfo("ar.husary", "محمود خليل الحصري", "مرتل"),
-        ReciterInfo("ar.minshawi", "محمد صديق المنشاوي", "مرتل"),
-        ReciterInfo("ar.mahermuaiqly", "ماهر المعيقلي", "مرتل"),
-        ReciterInfo("ar.abdurrahmaansudais", "عبد الرحمن السديس", "مرتل")
+        ReciterInfo("ar.alafasy", "مشاري راشد العفاسي", "مرتل — حفص", "hafs"),
+        ReciterInfo("ar.abdulbasitmurattal", "عبد الباسط عبد الصمد", "مرتل — حفص", "hafs"),
+        ReciterInfo("ar.husary", "محمود خليل الحصري", "مرتل — حفص", "hafs"),
+        ReciterInfo("ar.minshawi", "محمد صديق المنشاوي", "مرتل — حفص", "hafs"),
+        ReciterInfo("ar.mahermuaiqly", "ماهر المعيقلي", "مرتل — حفص", "hafs"),
+        ReciterInfo("ar.abdurrahmaansudais", "عبد الرحمن السديس", "مرتل — حفص", "hafs")
     )
+
+    val WARSH_RECITERS = listOf(
+        ReciterInfo("warsh.kazabri", "عمر القزابري", "المغرب — ورش عن نافع", "warsh", "https://cdn.mp3quran.net/audio/omar-kazabri/r1/"),
+        ReciterInfo("warsh.kouchi", "العيون الكوشي", "المغرب — ورش عن نافع", "warsh", "https://cdn.mp3quran.net/audio/laayoun-kouchi/r1/"),
+        ReciterInfo("warsh.husary", "محمود خليل الحصري", "مرتل — ورش عن نافع", "warsh", "https://cdn.mp3quran.net/audio/mahmoud-husary/r3/"),
+        ReciterInfo("warsh.yassin", "القارئ ياسين الجزائري", "مرتل — ورش عن نافع", "warsh", "https://cdn.mp3quran.net/audio/yassen-jazairi/r1/"),
+        ReciterInfo("warsh.dosari", "إبراهيم الدوسري", "مرتل — ورش عن نافع", "warsh", "https://cdn.mp3quran.net/audio/ibrahim-dosari/r1/"),
+        ReciterInfo("warsh.abdulbasit", "عبد الباسط عبد الصمد", "مرتل — ورش عن نافع", "warsh", "https://cdn.mp3quran.net/audio/abdulbasit-abdulsamad/r2/")
+    )
+
+    val ALL_RECITERS = WARSH_RECITERS + RECITERS
 
     val TAFSIR_SOURCES = listOf(
         TafsirSourceInfo("ar-tafsir-muyassar", "التفسير الميسر", "مجمع الملك فهد (متاح كاملاً)", false),
@@ -70,7 +83,17 @@ class ContentDownloadManager(
         return File(audioDir(), "$reciterId/$surahNumber/$ayahNumber.mp3")
     }
 
+    fun getLocalSurahAudioFile(reciterId: String, surahNumber: Int): File {
+        return File(audioDir(), "$reciterId/$surahNumber/surah.mp3")
+    }
+
+    fun isWarshSurahAudioDownloaded(reciterId: String, surahNumber: Int): Boolean {
+        val f = getLocalSurahAudioFile(reciterId, surahNumber)
+        return f.exists() && f.length() > 10_000
+    }
+
     fun isSurahAudioDownloaded(reciterId: String, surahNumber: Int, expectedAyahs: Int): Boolean {
+        if (reciterId.startsWith("warsh.")) return isWarshSurahAudioDownloaded(reciterId, surahNumber)
         val dir = File(audioDir(), "$reciterId/$surahNumber")
         if (!dir.exists()) return false
         val files = dir.listFiles()?.count { it.extension == "mp3" && it.length() > 1000 } ?: 0
@@ -94,31 +117,41 @@ class ContentDownloadManager(
     fun downloadSurahAudio(reciterId: String, surah: SurahEntity) {
         val key = "audio_${reciterId}_${surah.number}"
         if (activeJobs[key]?.isActive == true) return
+        val reciter = IslamicCatalog.ALL_RECITERS.firstOrNull { it.id == reciterId }
         val job = scope.launch {
             val title = "تلاوة ${surah.nameArabic}"
             updateState(key) {
                 DownloadState(key = key, title = title, progress = 0f, isDownloading = true)
             }
             try {
-                val ayahs = database.quranDao().getAyahsBySurah(surah.number)
                 val targetDir = File(audioDir(), "$reciterId/${surah.number}").apply { mkdirs() }
                 var totalBytes = 0L
-                ayahs.forEachIndexed { idx, ayah ->
-                    ensureActive()
-                    val outFile = File(targetDir, "${ayah.ayahNumber}.mp3")
-                    if (!outFile.exists() || outFile.length() < 1000) {
-                        val url = "https://cdn.islamic.network/quran/audio/128/$reciterId/${ayah.id}.mp3"
-                        downloadFile(url, outFile)
+                if (reciter?.surahBaseUrl != null) {
+                    val outFile = File(targetDir, "surah.mp3")
+                    val url = "${reciter.surahBaseUrl}${"%03d".format(surah.number)}.mp3"
+                    updateState(key) { it.copy(progress = 0.25f, isDownloading = true) }
+                    downloadFile(url, outFile)
+                    totalBytes = outFile.length()
+                    updateState(key) { it.copy(progress = 1f, isDownloading = true) }
+                } else {
+                    val ayahs = database.quranDao().getAyahsBySurah(surah.number)
+                    ayahs.forEachIndexed { idx, ayah ->
+                        ensureActive()
+                        val outFile = File(targetDir, "${ayah.ayahNumber}.mp3")
+                        if (!outFile.exists() || outFile.length() < 1000) {
+                            val url = "https://cdn.islamic.network/quran/audio/128/$reciterId/${ayah.id}.mp3"
+                            downloadFile(url, outFile)
+                        }
+                        totalBytes += outFile.length()
+                        val pct = (idx + 1).toFloat() / ayahs.size.coerceAtLeast(1)
+                        updateState(key) { it.copy(progress = pct, isDownloading = true) }
                     }
-                    totalBytes += outFile.length()
-                    val pct = (idx + 1).toFloat() / ayahs.size.coerceAtLeast(1)
-                    updateState(key) { it.copy(progress = pct, isDownloading = true) }
                 }
                 database.userDataDao().upsertDownloadRecord(
                     DownloadRecordEntity(
                         downloadKey = key,
                         downloadType = "audio",
-                        titleArabic = "$title (${IslamicCatalog.RECITERS.firstOrNull { it.id == reciterId }?.nameArabic ?: reciterId})",
+                        titleArabic = "$title (${reciter?.nameArabic ?: reciterId})",
                         status = "completed",
                         sizeBytes = totalBytes,
                         updatedAt = System.currentTimeMillis()
