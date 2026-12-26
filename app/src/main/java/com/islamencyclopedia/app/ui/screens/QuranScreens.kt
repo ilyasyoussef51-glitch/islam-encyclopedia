@@ -1,15 +1,21 @@
 package com.islamencyclopedia.app.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,8 +30,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -42,9 +46,17 @@ import com.islamencyclopedia.app.data.db.WarshAyahEntity
 import com.islamencyclopedia.app.data.download.IslamicCatalog
 import com.islamencyclopedia.app.data.prefs.UserPrefs
 import com.islamencyclopedia.app.domain.LocalAppStrings
+import com.islamencyclopedia.app.domain.WarshTajweedColorizer
 import com.islamencyclopedia.app.ui.components.*
 import com.islamencyclopedia.app.ui.theme.*
 import kotlinx.coroutines.launch
+
+@Composable
+private fun isAppDarkTheme(themeMode: String): Boolean = when (themeMode) {
+    "dark" -> true
+    "light" -> false
+    else -> isSystemInDarkTheme()
+}
 
 @Composable
 private fun RiwayahSwitcher(
@@ -73,12 +85,7 @@ private fun RiwayahSwitcher(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selected) {
-                            Icon(
-                                Icons.Default.Verified,
-                                contentDescription = null,
-                                tint = GoldLight,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Icon(Icons.Default.Verified, null, tint = GoldLight, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
                         }
                         Text(
@@ -98,8 +105,26 @@ private fun cleanWarshTrailingDigits(text: String): String {
 }
 
 private fun mapWarshAyahToHafsTafsirNumber(surahNumber: Int, warshAyahNumber: Int): Int {
-    // In Warsh, Bismillah is not numbered as Ayah 1 of Al-Fatihah, while in Hafs it is Ayah 1
     return if (surahNumber == 1) (warshAyahNumber + 1).coerceAtMost(7) else warshAyahNumber
+}
+
+private fun extractWordMeaningsFromGharib(raw: String): List<Pair<String, String>> {
+    val result = mutableListOf<Pair<String, String>>()
+    // Matches {word}: meaning OR «word»: meaning
+    val braceRegex = Regex("[{﴿«]([^}﴾»]{2,28})[}﴾»]\\s*[:：]\\s*([^.؛\\n]{3,65})")
+    for (m in braceRegex.findAll(raw)) {
+        val term = m.groupValues[1].trim()
+        val meaning = m.groupValues[2].trim().trimEnd('،', ',', ':')
+        if (term.isNotEmpty() && meaning.isNotEmpty() && term.all { !it.isDigit() }) {
+            result.add(term to meaning)
+        }
+        if (result.size >= 4) break
+    }
+    return result
+}
+
+private fun approximateHizbForPage(page: Int): Int {
+    return (((page - 1) * 60) / 604 + 1).coerceIn(1, 60)
 }
 
 @Composable
@@ -111,6 +136,7 @@ fun QuranHomeScreen(
 ) {
     val scope = rememberCoroutineScope()
     val strings = LocalAppStrings.current
+    val isDark = isAppDarkTheme(prefs.themeMode)
     val surahs by app.repository.observeSurahs().collectAsState(initial = emptyList())
     val bookmarks by app.repository.observeBookmarks().collectAsState(initial = emptyList())
     val quranBookmarks = bookmarks.filter { it.itemType == "ayah" || it.itemType == "warsh_page" }
@@ -142,7 +168,7 @@ fun QuranHomeScreen(
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         EncyclopediaTopBar(
             title = strings.secQuran,
-            subtitle = if (isWarsh) "برواية ورش عن نافع — مصحف المدينة (604 صفحة / 6,214 آية)"
+            subtitle = if (isWarsh) "مصحف التجويد الملوّن — ورش عن نافع (604 صفحة)"
             else "برواية حفص عن عاصم — 114 سورة / 6,236 آية"
         )
 
@@ -187,11 +213,14 @@ fun QuranHomeScreen(
                         }
                         items(warshResults, key = { it.id }) { a ->
                             val sName = surahMap[a.surahNumber]?.nameArabic ?: "سورة ${a.surahNumber}"
-                            LuxuryCard(onClick = { onOpenSurah(a.surahNumber, a.ayahNumber) }) {
+                            val styled = remember(a.textWarsh, isDark, prefs.tajweedColorsEnabled) {
+                                WarshTajweedColorizer.colorize(a.textWarsh, isDark, prefs.tajweedColorsEnabled)
+                            }
+                            LuxuryCard(onClick = { onOpenWarshMushaf(a.page) }) {
                                 Column(Modifier.padding(14.dp)) {
                                     Text("$sName — آية ${a.ayahNumber} • صفحة ${a.page}", style = MaterialTheme.typography.labelLarge, color = GoldAccent)
                                     Spacer(Modifier.height(4.dp))
-                                    Text(a.textWarsh, fontFamily = WarshFontFamily, fontSize = 21.sp, lineHeight = 36.sp)
+                                    Text(styled, fontFamily = WarshFontFamily, fontSize = 21.sp, lineHeight = 36.sp)
                                 }
                             }
                         }
@@ -231,25 +260,24 @@ fun QuranHomeScreen(
                             Surface(
                                 onClick = { onOpenWarshMushaf(prefs.lastWarshPage) },
                                 shape = RoundedCornerShape(16.dp),
-                                color = EmeraldPrimary,
+                                color = MushafGreenBorder,
+                                border = BorderStroke(1.5.dp, MushafGoldTrim),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Box(Modifier.fillMaxWidth().padding(14.dp)) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.AutoStories, null, tint = GoldLight, modifier = Modifier.size(32.dp))
-                                            Spacer(Modifier.width(12.dp))
-                                            Column {
-                                                Text("فتح مصحف ورش بالصفحات (604 صفحة)", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                                                Text("خط مجمع الملك فهد الرسمي لورش • آخر صفحة: ${prefs.lastWarshPage}", style = MaterialTheme.typography.bodySmall, color = GoldLight)
-                                            }
+                                Row(
+                                    Modifier.fillMaxWidth().padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.AutoStories, null, tint = MushafGoldSoft, modifier = Modifier.size(34.dp))
+                                        Spacer(Modifier.width(12.dp))
+                                        Column {
+                                            Text("مصحف التجويد الملوّن (ورش)", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text("604 صفحة بإطار مزخرف ومعاني الكلمات • صفحة ${prefs.lastWarshPage}", style = MaterialTheme.typography.bodySmall, color = MushafGoldSoft)
                                         }
-                                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = GoldLight)
                                     }
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = MushafGoldSoft)
                                 }
                             }
                         }
@@ -275,9 +303,18 @@ fun QuranHomeScreen(
                         }
                     }
                     items(surahs, key = { it.number }) { s ->
-                        LuxuryCard(onClick = { onOpenSurah(s.number, 1) }) {
+                        LuxuryCard(onClick = {
+                            if (isWarsh) {
+                                scope.launch {
+                                    val p = app.repository.getWarshStartPageForSurah(s.number)
+                                    onOpenWarshMushaf(p)
+                                }
+                            } else {
+                                onOpenSurah(s.number, 1)
+                            }
+                        }) {
                             Row(
-                                Modifier.fillMaxWidth().padding(14.dp),
+                                Modifier.fillMaxWidth().padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 AyahNumberBadge(s.number)
@@ -285,10 +322,19 @@ fun QuranHomeScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(s.nameArabic, fontFamily = AmiriFontFamily, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                                     Text(
-                                        "${s.nameEnglish} • ${s.revelationType} • ${if (isWarsh) "رواية ورش" else "${s.ayahCount} آية"}",
+                                        "${s.nameEnglish} • ${s.revelationType} • ${if (isWarsh) "مصحف ورش الملوّن" else "${s.ayahCount} آية"}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+                                if (isWarsh) {
+                                    IconButton(
+                                        onClick = { onOpenSurah(s.number, 1) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(Icons.Default.FormatListBulleted, "وضع الآيات والتفسير", tint = EmeraldPrimary, modifier = Modifier.size(20.dp))
+                                    }
+                                    Spacer(Modifier.width(4.dp))
                                 }
                                 Surface(color = EmeraldContainer, shape = RoundedCornerShape(8.dp)) {
                                     Text(
@@ -311,8 +357,17 @@ fun QuranHomeScreen(
                         item {
                             LuxuryCard(borderColor = GoldAccent, onClick = { onOpenWarshMushaf(prefs.lastWarshPage) }) {
                                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("متابعة المصحف من الصفحة ${prefs.lastWarshPage}", style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary)
+                                    Text("متابعة مصحف التجويد من الصفحة ${prefs.lastWarshPage}", style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary)
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = GoldAccent)
+                                }
+                            }
+                        }
+                        item {
+                            // Famous shortcut for Surah Luqman (page 411) matching reference
+                            LuxuryCard(borderColor = MushafGreenBorder.copy(alpha = 0.6f), onClick = { onOpenWarshMushaf(411) }) {
+                                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("مثال مصحف التجويد: سورة لقمان (ص 411)", style = MaterialTheme.typography.titleSmall, color = MushafGreenBorder)
+                                    Icon(Icons.Default.AutoStories, null, tint = MushafGoldTrim)
                                 }
                             }
                         }
@@ -333,7 +388,7 @@ fun QuranHomeScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         AyahNumberBadge(juz)
                                         Spacer(Modifier.width(12.dp))
-                                        Text("الجزء $juz (ورش)", style = MaterialTheme.typography.titleMedium)
+                                        Text("الجزء $juz (ورش الملوّن)", style = MaterialTheme.typography.titleMedium)
                                     }
                                     Surface(color = GoldContainer, shape = RoundedCornerShape(8.dp)) {
                                         Text("صفحة $startPage", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4A3706), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
@@ -405,9 +460,7 @@ fun QuranHomeScreen(
                                         Text(bm.title, style = MaterialTheme.typography.titleMedium)
                                         Text(bm.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
-                                    IconButton(onClick = {
-                                        scope.launch { app.repository.removeBookmark(bm) }
-                                    }) {
+                                    IconButton(onClick = { scope.launch { app.repository.removeBookmark(bm) } }) {
                                         Icon(Icons.Default.DeleteOutline, "حذف")
                                     }
                                 }
@@ -432,6 +485,7 @@ fun SurahReaderScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isDark = isAppDarkTheme(prefs.themeMode)
     val audioState by app.audioPlayer.state.collectAsState()
     val downloadStates by app.downloadManager.states.collectAsState()
     val isWarsh = prefs.quranRiwayah == "warsh"
@@ -497,10 +551,17 @@ fun SurahReaderScreen(
         topBar = {
             EncyclopediaTopBar(
                 title = surah?.nameArabic ?: "جارٍ التحميل...",
-                subtitle = "${if (isWarsh) "ورش" else "حفص"} • ${currentReciter.nameArabic}",
+                subtitle = "${if (isWarsh) "ورش الملوّن" else "حفص"} • ${currentReciter.nameArabic}",
                 onBack = onBack,
                 actions = {
                     if (isWarsh) {
+                        IconButton(onClick = { scope.launch { app.prefs.setTajweedColorsEnabled(!prefs.tajweedColorsEnabled) } }) {
+                            Icon(
+                                Icons.Default.Palette,
+                                contentDescription = "التجويد الملون",
+                                tint = if (prefs.tajweedColorsEnabled) GoldLight else Color.White.copy(alpha = 0.6f)
+                            )
+                        }
                         IconButton(onClick = { onOpenWarshMushaf(warshStartPage) }) {
                             Icon(Icons.Default.AutoStories, contentDescription = "عرض بالصفحات")
                         }
@@ -573,7 +634,7 @@ fun SurahReaderScreen(
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    if (isWarsh) "استماع للسورة (ورش — ${currentReciter.nameArabic})" else "استماع للسورة كاملة",
+                                    if (isWarsh) "استماع (ورش — ${currentReciter.nameArabic})" else "استماع للسورة كاملة",
                                     style = MaterialTheme.typography.labelLarge
                                 )
                                 Text(
@@ -608,26 +669,40 @@ fun SurahReaderScreen(
                 }
             } else if (continuousMode) {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)
                 ) {
-                    SurahHeaderBanner(
-                        s.nameArabic,
-                        s.revelationType,
-                        displayAyahCount,
-                        if (isWarsh) s.number != 9 else (s.number != 1 && s.number != 9)
-                    )
-                    Spacer(Modifier.height(16.dp))
                     if (isWarsh) {
-                        val fullText = warshAyahs.joinToString(" ") { it.textWarsh }
-                        Text(
-                            text = fullText,
-                            fontFamily = WarshFontFamily,
-                            fontSize = (25 * prefs.fontScale).sp,
-                            lineHeight = (48 * prefs.fontScale).sp,
-                            textAlign = TextAlign.Justify,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                        MushafGreenGoldFrame(isDark = isDark) {
+                            Column {
+                                TajweedSurahBanner(
+                                    nameArabic = s.nameArabic,
+                                    surahNumber = s.number,
+                                    ayahCount = displayAyahCount,
+                                    showBismillah = s.number != 9,
+                                    isDark = isDark
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                val fullText = warshAyahs.joinToString(" ") { it.textWarsh }
+                                val styled = remember(fullText, isDark, prefs.tajweedColorsEnabled) {
+                                    WarshTajweedColorizer.colorize(fullText, isDark, prefs.tajweedColorsEnabled)
+                                }
+                                Text(
+                                    text = styled,
+                                    fontFamily = WarshFontFamily,
+                                    fontSize = (24 * prefs.fontScale).sp,
+                                    lineHeight = (46 * prefs.fontScale).sp,
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                        if (prefs.tajweedColorsEnabled) {
+                            TajweedLegendFooter(pageNumber = warshStartPage, isDark = isDark, showLegend = true)
+                        }
                     } else {
+                        SurahHeaderBanner(s.nameArabic, s.revelationType, displayAyahCount, s.number != 1 && s.number != 9)
+                        Spacer(Modifier.height(16.dp))
                         val fullText = buildString {
                             hafsAyahs.forEach { a -> append(a.textUthmani); append(" ﴿${a.ayahNumber}﴾ ") }
                         }
@@ -648,16 +723,24 @@ fun SurahReaderScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        SurahHeaderBanner(
-                            s.nameArabic,
-                            s.revelationType,
-                            displayAyahCount,
-                            if (isWarsh) s.number != 9 else (s.number != 1 && s.number != 9)
-                        )
+                        if (isWarsh) {
+                            TajweedSurahBanner(
+                                nameArabic = s.nameArabic,
+                                surahNumber = s.number,
+                                ayahCount = displayAyahCount,
+                                showBismillah = s.number != 9,
+                                isDark = isDark
+                            )
+                        } else {
+                            SurahHeaderBanner(s.nameArabic, s.revelationType, displayAyahCount, s.number != 1 && s.number != 9)
+                        }
                     }
                     if (isWarsh) {
                         items(warshAyahs, key = { it.id }) { a ->
                             val cleanDisplay = cleanWarshTrailingDigits(a.textWarsh)
+                            val styled = remember(a.textWarsh, isDark, prefs.tajweedColorsEnabled) {
+                                WarshTajweedColorizer.colorize(a.textWarsh, isDark, prefs.tajweedColorsEnabled)
+                            }
                             LuxuryCard(onClick = {
                                 selectedAyahNumber = a.ayahNumber
                                 selectedAyahText = a.textWarsh
@@ -682,7 +765,7 @@ fun SurahReaderScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = a.textWarsh,
+                                        text = styled,
                                         fontFamily = WarshFontFamily,
                                         fontSize = (24 * prefs.fontScale).sp,
                                         lineHeight = (44 * prefs.fontScale).sp,
@@ -691,7 +774,7 @@ fun SurahReaderScreen(
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = "صفحة ${a.page} • جزء ${a.juz} • مصحف ورش (مجمع الملك فهد)",
+                                        text = "صفحة ${a.page} • جزء ${a.juz} • مصحف التجويد الملوّن",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -796,8 +879,12 @@ fun SurahReaderScreen(
                         }
                     }
                 }
+                val styledModal = remember(selectedAyahText, isWarsh, isDark, prefs.tajweedColorsEnabled) {
+                    if (isWarsh) WarshTajweedColorizer.colorize(selectedAyahText, isDark, prefs.tajweedColorsEnabled)
+                    else androidx.compose.ui.text.AnnotatedString(selectedAyahText)
+                }
                 Text(
-                    text = selectedAyahText,
+                    text = styledModal,
                     fontFamily = if (isWarsh) WarshFontFamily else AmiriFontFamily,
                     fontSize = 23.sp,
                     lineHeight = 40.sp,
@@ -921,7 +1008,11 @@ fun SurahReaderScreen(
     }
 }
 
-/** Authentic 604-page Mushaf Warsh an Nafi' viewer (KFGQPC Warsh v10) */
+/**
+ * Full-screen swipeable 604-page Dar Al-Maarifah–style Color-Coded Tajweed Mushaf
+ * in Riwayat Warsh an Nafi' (matching the user's reference printed Mushaf).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WarshMushafPageScreen(
     app: IslamEncyclopediaApp,
@@ -931,219 +1022,444 @@ fun WarshMushafPageScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isDark = isAppDarkTheme(prefs.themeMode)
+    val audioState by app.audioPlayer.state.collectAsState()
     val surahs by app.repository.observeSurahs().collectAsState(initial = emptyList())
     val surahMap = remember(surahs) { surahs.associateBy { it.number } }
 
-    var currentPage by remember { mutableIntStateOf(initialPage.coerceIn(1, 604)) }
-    var pageAyahs by remember { mutableStateOf<List<WarshAyahEntity>>(emptyList()) }
+    val pagerState = rememberPagerState(
+        initialPage = (initialPage.coerceIn(1, 604) - 1),
+        pageCount = { 604 }
+    )
+    val currentPage = pagerState.currentPage + 1
+
+    var controlsVisible by remember { mutableStateOf(true) }
     var isBookmarked by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
+    var showReciterDialog by remember { mutableStateOf(false) }
+    var showTafsirSheet by remember { mutableStateOf(false) }
+    var tafsirSource by remember { mutableStateOf(prefs.selectedTafsir) }
+    var currentPageFirstSurah by remember { mutableIntStateOf(1) }
+    var currentPageAyahsSnapshot by remember { mutableStateOf<List<WarshAyahEntity>>(emptyList()) }
+
+    val activeWarshReciter = IslamicCatalog.WARSH_RECITERS.firstOrNull { it.id == prefs.selectedWarshReciter }
+        ?: IslamicCatalog.WARSH_RECITERS.first()
 
     LaunchedEffect(currentPage) {
-        pageAyahs = app.repository.getWarshAyahsByPage(currentPage)
         app.prefs.setLastWarshPage(currentPage)
         isBookmarked = app.repository.isBookmarked("warsh_page", currentPage.toString())
     }
 
-    val firstAyah = pageAyahs.firstOrNull()
-    val headerSurahName = firstAyah?.let { surahMap[it.surahNumber]?.nameArabic } ?: "مصحف ورش"
-    val currentJuz = firstAyah?.juz ?: 1
+    val outerPaper = if (isDark) MushafOuterParchmentDark else MushafOuterParchmentLight
 
-    Scaffold(
-        topBar = {
-            EncyclopediaTopBar(
-                title = "مصحف ورش عن نافع",
-                subtitle = "$headerSurahName • الجزء $currentJuz • صفحة $currentPage / 604",
-                onBack = onBack,
-                actions = {
-                    IconButton(onClick = { showJumpDialog = true }) {
-                        Icon(Icons.Default.Pin, contentDescription = "الانتقال إلى صفحة")
+    Box(modifier = Modifier.fillMaxSize().background(outerPaper)) {
+        // Swipeable 604-page Mushaf (automatically RTL book flow under LocalLayoutDirection.Rtl)
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize()
+        ) { pageIndex ->
+            val pageNum = pageIndex + 1
+            var pageAyahs by remember(pageNum) { mutableStateOf<List<WarshAyahEntity>>(emptyList()) }
+            var wordMeanings by remember(pageNum) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+
+            LaunchedEffect(pageNum) {
+                val ayahs = app.repository.getWarshAyahsByPage(pageNum)
+                pageAyahs = ayahs
+                if (pageNum == currentPage) {
+                    currentPageAyahsSnapshot = ayahs
+                    ayahs.firstOrNull()?.let { currentPageFirstSurah = it.surahNumber }
+                }
+                // Extract concise word meanings for the right side margin
+                val extracted = mutableListOf<Pair<String, String>>()
+                for (a in ayahs.take(8)) {
+                    val lookupAyah = mapWarshAyahToHafsTafsirNumber(a.surahNumber, a.ayahNumber)
+                    val gharib = app.repository.getTafsirWithOnDemandFetch("asseraj-fi-bayan-gharib-alquran", a.surahNumber, lookupAyah)
+                    if (!gharib.isNullOrBlank()) {
+                        extracted.addAll(extractWordMeaningsFromGharib(gharib))
                     }
-                    IconButton(onClick = {
-                        scope.launch {
-                            isBookmarked = app.repository.toggleBookmark(
-                                "warsh_page",
-                                currentPage.toString(),
-                                "مصحف ورش — صفحة $currentPage",
-                                "$headerSurahName • الجزء $currentJuz"
-                            )
-                            Toast.makeText(
-                                context,
-                                if (isBookmarked) "تم حفظ الصفحة $currentPage" else "تمت إزالة العلامة",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                    if (extracted.size >= 8) break
+                }
+                wordMeanings = extracted.distinctBy { it.first }.take(8)
+            }
+
+            val firstAyah = pageAyahs.firstOrNull()
+            val headerSurah = firstAyah?.let { surahMap[it.surahNumber] }
+            val headerSurahName = headerSurah?.nameArabic ?: "سورة"
+            val headerSurahNum = headerSurah?.number ?: 1
+            val juzNum = firstAyah?.juz ?: 1
+            val hizbNum = approximateHizbForPage(pageNum)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) { controlsVisible = !controlsVisible }
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        top = if (controlsVisible) 64.dp else 14.dp,
+                        bottom = if (controlsVisible) 76.dp else 18.dp,
+                        start = 6.dp,
+                        end = 6.dp
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Row containing Side Word-Meanings Margin (right in RTL) + Main Printed Frame
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Main Tajweed Mushaf Page Frame
+                    Column(modifier = Modifier.weight(1f)) {
+                        MushafTopTabs(
+                            surahName = headerSurahName,
+                            surahNumber = headerSurahNum,
+                            hizbNumber = hizbNum,
+                            juzNumber = juzNum,
+                            isDark = isDark
+                        )
+
+                        MushafGreenGoldFrame(isDark = isDark) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (pageAyahs.isEmpty()) {
+                                    Box(Modifier.fillMaxWidth().height(340.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(color = MushafGreenBorder)
+                                    }
+                                } else {
+                                    val groups = remember(pageAyahs) {
+                                        val res = mutableListOf<Pair<Int, MutableList<WarshAyahEntity>>>()
+                                        for (a in pageAyahs) {
+                                            if (res.isEmpty() || res.last().first != a.surahNumber) {
+                                                res.add(a.surahNumber to mutableListOf(a))
+                                            } else {
+                                                res.last().second.add(a)
+                                            }
+                                        }
+                                        res
+                                    }
+                                    groups.forEach { (sNum, list) ->
+                                        val sInfo = surahMap[sNum]
+                                        if (list.firstOrNull()?.ayahNumber == 1 && sInfo != null) {
+                                            val warshCountLabel = if (sNum == 1) 7 else sInfo.ayahCount
+                                            TajweedSurahBanner(
+                                                nameArabic = sInfo.nameArabic,
+                                                surahNumber = sInfo.number,
+                                                ayahCount = warshCountLabel,
+                                                showBismillah = sNum != 9,
+                                                isDark = isDark
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                        }
+                                        val pageText = remember(list) {
+                                            list.joinToString(" ") { it.textWarsh }
+                                        }
+                                        val styledText = remember(pageText, isDark, prefs.tajweedColorsEnabled) {
+                                            WarshTajweedColorizer.colorize(pageText, isDark, prefs.tajweedColorsEnabled)
+                                        }
+                                        val fontSz = if (prefs.showMushafMargin) (20.5f * prefs.fontScale) else (23f * prefs.fontScale)
+                                        val lineHt = if (prefs.showMushafMargin) (39f * prefs.fontScale) else (44f * prefs.fontScale)
+                                        Text(
+                                            text = styledText,
+                                            fontFamily = WarshFontFamily,
+                                            fontSize = fontSz.sp,
+                                            lineHeight = lineHt.sp,
+                                            textAlign = TextAlign.Justify,
+                                            color = if (isDark) Color(0xFFEDE6D6) else Color(0xFF1A1712),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                    }
+                                }
+                            }
                         }
-                    }) {
-                        Icon(
-                            if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = "حفظ الصفحة",
-                            tint = if (isBookmarked) GoldLight else Color.White
+
+                        TajweedLegendFooter(
+                            pageNumber = pageNum,
+                            isDark = isDark,
+                            showLegend = prefs.tajweedColorsEnabled
+                        )
+                    }
+
+                    // Right-Side Word-Meanings Margin Column (matching the printed screenshot!)
+                    if (prefs.showMushafMargin) {
+                        MushafWordMeaningsMargin(
+                            wordMeanings = wordMeanings,
+                            hizbNumber = hizbNum,
+                            isDark = isDark,
+                            modifier = Modifier.width(74.dp).padding(top = 24.dp)
                         )
                     }
                 }
-            )
-        },
-        bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp) {
+            }
+        }
+
+        // Floating Top Toolbar (toggleable by tapping page)
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Surface(
+                color = MushafGreenDeep.copy(alpha = 0.96f),
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    OutlinedButton(
-                        onClick = { if (currentPage < 604) currentPage++ },
-                        enabled = currentPage < 604
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("الصفحة التالية")
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White)
+                        }
+                        Column(Modifier.clickable { showJumpDialog = true }) {
+                            val sName = surahMap[currentPageFirstSurah]?.nameArabic ?: "مصحف ورش"
+                            Text(sName, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("صفحة $currentPage / 604 • اضغط للانتقال", style = MaterialTheme.typography.labelSmall, color = MushafGoldSoft)
+                        }
                     }
-                    Surface(
-                        onClick = { showJumpDialog = true },
-                        color = GoldContainer,
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            "$currentPage / 604",
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF4A3706)
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { if (currentPage > 1) currentPage-- },
-                        enabled = currentPage > 1
-                    ) {
-                        Text("السابقة")
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(18.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Play Warsh Audio
+                        IconButton(onClick = {
+                            val s = surahMap[currentPageFirstSurah] ?: return@IconButton
+                            if (audioState.isActive && audioState.surahNumber == s.number && audioState.isPlaying) {
+                                app.audioPlayer.togglePlayPause()
+                            } else {
+                                app.audioPlayer.playFullSurahAudio(s, activeWarshReciter)
+                            }
+                        }) {
+                            Icon(
+                                if (audioState.isActive && audioState.surahNumber == currentPageFirstSurah && audioState.isPlaying)
+                                    Icons.Default.PauseCircle else Icons.Default.PlayCircle,
+                                "استماع ورش",
+                                tint = MushafGoldSoft
+                            )
+                        }
+                        // Toggle Tajweed Colors
+                        IconButton(onClick = { scope.launch { app.prefs.setTajweedColorsEnabled(!prefs.tajweedColorsEnabled) } }) {
+                            Icon(
+                                Icons.Default.Palette,
+                                "تلوين التجويد",
+                                tint = if (prefs.tajweedColorsEnabled) MushafGoldSoft else Color.White.copy(alpha = 0.55f)
+                            )
+                        }
+                        // Toggle Word-Meanings Margin
+                        IconButton(onClick = { scope.launch { app.prefs.setShowMushafMargin(!prefs.showMushafMargin) } }) {
+                            Icon(
+                                Icons.Default.ViewSidebar,
+                                "هامش المعاني",
+                                tint = if (prefs.showMushafMargin) MushafGoldSoft else Color.White.copy(alpha = 0.55f)
+                            )
+                        }
+                        // Bookmark Page
+                        IconButton(onClick = {
+                            scope.launch {
+                                val sName = surahMap[currentPageFirstSurah]?.nameArabic ?: ""
+                                isBookmarked = app.repository.toggleBookmark(
+                                    "warsh_page",
+                                    currentPage.toString(),
+                                    "مصحف التجويد (ورش) — صفحة $currentPage",
+                                    sName
+                                )
+                                Toast.makeText(context, if (isBookmarked) "تم حفظ الصفحة $currentPage" else "تمت إزالة العلامة", Toast.LENGTH_SHORT).show()
+                            }
+                        }) {
+                            Icon(
+                                if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                "حفظ",
+                                tint = if (isBookmarked) MushafGoldSoft else Color.White
+                            )
+                        }
                     }
                 }
             }
         }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+
+        // Floating Bottom Controls Bar
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            // Parchment Mushaf Frame with double gold/emerald border
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(2.dp, GoldAccent, RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.surface,
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                MaterialTheme.colorScheme.surface
-                            )
-                        )
-                    )
-                    .padding(6.dp)
+            Surface(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                shadowElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, EmeraldPrimary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 18.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    if (pageAyahs.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = EmeraldPrimary)
+                    TextButton(
+                        onClick = { scope.launch { if (pagerState.currentPage < 603) pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
+                        enabled = pagerState.currentPage < 603
+                    ) {
+                        Text("التالية")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilledTonalButton(onClick = { showTafsirSheet = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                            Icon(Icons.Default.MenuBook, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("تفسير الصفحة", style = MaterialTheme.typography.labelMedium)
                         }
-                    } else {
-                        // Group contiguous ayahs by surah so each new surah gets its ornate banner
-                        val groups = remember(pageAyahs) {
-                            val res = mutableListOf<Pair<Int, List<WarshAyahEntity>>>()
-                            for (a in pageAyahs) {
-                                if (res.isEmpty() || res.last().first != a.surahNumber) {
-                                    res.add(a.surahNumber to mutableListOf(a))
-                                } else {
-                                    (res.last().second as MutableList<WarshAyahEntity>).add(a)
-                                }
-                            }
-                            res
-                        }
-                        groups.forEach { (sNum, list) ->
-                            val sInfo = surahMap[sNum]
-                            if (list.firstOrNull()?.ayahNumber == 1 && sInfo != null) {
-                                SurahHeaderBanner(
-                                    nameArabic = sInfo.nameArabic,
-                                    revelationType = sInfo.revelationType,
-                                    ayahCount = list.size.takeIf { sNum == 1 } ?: sInfo.ayahCount,
-                                    showBismillah = sNum != 9
-                                )
-                                Spacer(Modifier.height(10.dp))
-                            }
-                            val text = list.joinToString(" ") { it.textWarsh }
-                            Text(
-                                text = text,
-                                fontFamily = WarshFontFamily,
-                                fontSize = (24 * prefs.fontScale).sp,
-                                lineHeight = (46 * prefs.fontScale).sp,
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(14.dp))
+                        OutlinedButton(onClick = { showReciterDialog = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                            Icon(Icons.Default.RecordVoiceOver, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("القارئ", style = MaterialTheme.typography.labelMedium)
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    HorizontalDivider(color = GoldAccent.copy(alpha = 0.45f))
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    TextButton(
+                        onClick = { scope.launch { if (pagerState.currentPage > 0) pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
+                        enabled = pagerState.currentPage > 0
                     ) {
-                        Text("رواية ورش عن نافع من طريق الأزرق", style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary)
-                        Text("صفحة $currentPage", style = MaterialTheme.typography.labelSmall, color = GoldAccent, fontWeight = FontWeight.Bold)
+                        Text("السابقة")
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "النص والخط: مصحف المدينة النبوية برواية ورش عن نافع (مجمع الملك فهد — الإصدار 10)",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
         }
     }
 
+    // Tafsir & Word Meanings Bottom Sheet for the current page
+    if (showTafsirSheet) {
+        ModalBottomSheet(onDismissRequest = { showTafsirSheet = false }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Text("تفسير ومعاني صفحة $currentPage", style = MaterialTheme.typography.titleLarge, color = EmeraldPrimary)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(IslamicCatalog.TAFSIR_SOURCES) { src ->
+                        FilterChip(
+                            selected = tafsirSource == src.key,
+                            onClick = {
+                                tafsirSource = src.key
+                                scope.launch { app.prefs.setSelectedTafsir(src.key) }
+                            },
+                            label = { Text(src.titleArabic) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(currentPageAyahsSnapshot, key = { it.id }) { a ->
+                        var tafsirTxt by remember(a.id, tafsirSource) { mutableStateOf<String?>(null) }
+                        LaunchedEffect(a.id, tafsirSource) {
+                            val lookup = mapWarshAyahToHafsTafsirNumber(a.surahNumber, a.ayahNumber)
+                            tafsirTxt = app.repository.getTafsirWithOnDemandFetch(tafsirSource, a.surahNumber, lookup)
+                        }
+                        val styledA = remember(a.textWarsh, isDark, prefs.tajweedColorsEnabled) {
+                            WarshTajweedColorizer.colorize(a.textWarsh, isDark, prefs.tajweedColorsEnabled)
+                        }
+                        LuxuryCard {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("${surahMap[a.surahNumber]?.nameArabic ?: ""} — آية ${a.ayahNumber}", style = MaterialTheme.typography.labelLarge, color = GoldAccent)
+                                Text(styledA, fontFamily = WarshFontFamily, fontSize = 19.sp, lineHeight = 34.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Text(tafsirTxt ?: "جارٍ التحميل...", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Jump to Page OR Surah dialog
     if (showJumpDialog) {
         var pageInput by remember { mutableStateOf(currentPage.toString()) }
+        var tab by remember { mutableIntStateOf(0) }
         AlertDialog(
             onDismissRequest = { showJumpDialog = false },
-            title = { Text("الانتقال إلى صفحة (1 – 604)") },
+            title = { Text("الانتقال السريع") },
             text = {
-                OutlinedTextField(
-                    value = pageInput,
-                    onValueChange = { pageInput = it.filter(Char::isDigit).take(3) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    label = { Text("رقم الصفحة") }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val target = pageInput.toIntOrNull()
-                    if (target != null && target in 1..604) {
-                        currentPage = target
-                        showJumpDialog = false
-                    } else {
-                        Toast.makeText(context, "أدخل رقماً بين 1 و 604", Toast.LENGTH_SHORT).show()
+                Column(Modifier.heightIn(max = 360.dp)) {
+                    TabRow(selectedTabIndex = tab) {
+                        Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("برقم الصفحة") })
+                        Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("بالسورة") })
                     }
-                }) { Text("انتقال") }
+                    Spacer(Modifier.height(10.dp))
+                    if (tab == 0) {
+                        OutlinedTextField(
+                            value = pageInput,
+                            onValueChange = { pageInput = it.filter(Char::isDigit).take(3) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            label = { Text("رقم الصفحة (1 – 604)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                val target = pageInput.toIntOrNull()
+                                if (target != null && target in 1..604) {
+                                    scope.launch { pagerState.scrollToPage(target - 1) }
+                                    showJumpDialog = false
+                                } else {
+                                    Toast.makeText(context, "أدخل رقماً بين 1 و 604", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("انتقال إلى الصفحة") }
+                    } else {
+                        LazyColumn {
+                            items(surahs, key = { it.number }) { s ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        scope.launch {
+                                            val p = app.repository.getWarshStartPageForSurah(s.number)
+                                            pagerState.scrollToPage((p - 1).coerceIn(0, 603))
+                                            showJumpDialog = false
+                                        }
+                                    }.padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("${s.number}. ${s.nameArabic}", fontFamily = AmiriFontFamily, fontSize = 18.sp)
+                                    Text("${s.ayahCount} آية", style = MaterialTheme.typography.labelSmall, color = GoldAccent)
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
             },
-            dismissButton = { TextButton(onClick = { showJumpDialog = false }) { Text("إلغاء") } }
+            confirmButton = { TextButton(onClick = { showJumpDialog = false }) { Text("إغلاق") } }
+        )
+    }
+
+    if (showReciterDialog) {
+        AlertDialog(
+            onDismissRequest = { showReciterDialog = false },
+            title = { Text("اختر قارئ رواية ورش عن نافع") },
+            text = {
+                Column {
+                    IslamicCatalog.WARSH_RECITERS.forEach { r ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                scope.launch { app.prefs.setWarshReciter(r.id) }
+                                surahMap[currentPageFirstSurah]?.let { app.audioPlayer.playFullSurahAudio(it, r) }
+                                showReciterDialog = false
+                            }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = activeWarshReciter.id == r.id, onClick = null)
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(r.nameArabic, style = MaterialTheme.typography.titleMedium)
+                                Text(r.styleArabic, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showReciterDialog = false }) { Text("إغلاق") } }
         )
     }
 }

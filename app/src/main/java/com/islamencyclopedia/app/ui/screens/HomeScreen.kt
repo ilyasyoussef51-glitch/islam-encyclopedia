@@ -348,9 +348,9 @@ fun HomeScreen(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text("مصحف برواية ورش عن نافع", style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+                            Text("مصحف التجويد الملوّن (ورش)", style = MaterialTheme.typography.titleMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "604 صفحة • خط مجمع الملك فهد • صفحة ${prefs.lastWarshPage}",
+                                text = "604 صفحة • ألوان التجويد ومعاني الكلمات • صفحة ${prefs.lastWarshPage}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

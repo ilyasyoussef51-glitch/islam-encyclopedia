@@ -19,6 +19,8 @@ data class UserPrefs(
     val selectedReciter: String = "ar.alafasy",
     val selectedWarshReciter: String = "warsh.kazabri",
     val lastWarshPage: Int = 1,
+    val tajweedColorsEnabled: Boolean = true,
+    val showMushafMargin: Boolean = true,
     val selectedTafsir: String = "ar-tafsir-muyassar",
     val calculationMethod: String = "MOROCCO_HABOUS",
     val asrJuristic: String = "STANDARD",
@@ -54,6 +56,8 @@ class UserPreferencesRepository(private val context: Context) {
         val SELECTED_RECITER = stringPreferencesKey("selected_reciter")
         val SELECTED_WARSH_RECITER = stringPreferencesKey("selected_warsh_reciter")
         val LAST_WARSH_PAGE = intPreferencesKey("last_warsh_page")
+        val TAJWEED_COLORS = booleanPreferencesKey("tajweed_colors_enabled")
+        val SHOW_MUSHAF_MARGIN = booleanPreferencesKey("show_mushaf_margin")
         val SELECTED_TAFSIR = stringPreferencesKey("selected_tafsir")
         val CALC_METHOD = stringPreferencesKey("calc_method")
         val ASR_JURISTIC = stringPreferencesKey("asr_juristic")
@@ -88,6 +92,8 @@ class UserPreferencesRepository(private val context: Context) {
             selectedReciter = p[Keys.SELECTED_RECITER] ?: "ar.alafasy",
             selectedWarshReciter = p[Keys.SELECTED_WARSH_RECITER] ?: "warsh.kazabri",
             lastWarshPage = p[Keys.LAST_WARSH_PAGE] ?: 1,
+            tajweedColorsEnabled = p[Keys.TAJWEED_COLORS] ?: true,
+            showMushafMargin = p[Keys.SHOW_MUSHAF_MARGIN] ?: true,
             selectedTafsir = p[Keys.SELECTED_TAFSIR] ?: "ar-tafsir-muyassar",
             calculationMethod = p[Keys.CALC_METHOD] ?: "MOROCCO_HABOUS",
             asrJuristic = p[Keys.ASR_JURISTIC] ?: "STANDARD",
@@ -123,6 +129,8 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setReciter(reciter: String) = context.dataStore.edit { it[Keys.SELECTED_RECITER] = reciter }
     suspend fun setWarshReciter(reciter: String) = context.dataStore.edit { it[Keys.SELECTED_WARSH_RECITER] = reciter }
     suspend fun setLastWarshPage(page: Int) = context.dataStore.edit { it[Keys.LAST_WARSH_PAGE] = page.coerceIn(1, 604) }
+    suspend fun setTajweedColorsEnabled(enabled: Boolean) = context.dataStore.edit { it[Keys.TAJWEED_COLORS] = enabled }
+    suspend fun setShowMushafMargin(show: Boolean) = context.dataStore.edit { it[Keys.SHOW_MUSHAF_MARGIN] = show }
     suspend fun setSelectedTafsir(key: String) = context.dataStore.edit { it[Keys.SELECTED_TAFSIR] = key }
     suspend fun setCalculationMethod(id: String) = context.dataStore.edit { it[Keys.CALC_METHOD] = id }
     suspend fun setAsrJuristic(id: String) = context.dataStore.edit { it[Keys.ASR_JURISTIC] = id }
